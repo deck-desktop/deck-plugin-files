@@ -12,7 +12,7 @@ export interface Entry { name: string; path: string; dir: boolean; mtimeMs: numb
 // as Deck writes it, `host:/srv/x` (`host+sudo:/…` for root). A host is at least two characters,
 // so `D:/x` is never taken for one: the same rule as Deck's remotepath.ts.
 
-const REMOTE = /^([A-Za-z0-9._@-]{2,})(\+sudo)?:(\/.*)$/;
+const REMOTE = /^([A-Za-z0-9._@-]{2,}(?::\d{1,5})?)(\+sudo)?:(\/.*)$/;
 export const isRemote = (p: string) => REMOTE.test(p);
 /** A path on this PC when it is Linux: it starts at the root, /. */
 export const isPosix = (p: string) => p.startsWith("/");
