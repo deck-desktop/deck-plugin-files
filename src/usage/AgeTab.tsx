@@ -1,12 +1,13 @@
 // The Age tab: the space by when files last changed. A bucket picked shows its largest files.
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import type { UsageFile } from "../../shim/bridge.js";
 import { sizeLabel } from "../logic";
+import { useKept } from "../keep";
 import { AGE_LABELS, ageBucket, type Report } from "./report";
 import { FileList } from "./FileList";
 
 export function AgeTab({ report, gone, onGone, onOpenFolder }: { report: Report; gone: Set<string>; onGone: (p: string[]) => void; onOpenFolder: (dir: string) => void }) {
-  const [bucket, setBucket] = useState(AGE_LABELS.length - 1);
+  const [bucket, setBucket] = useKept(`usage:${report.root}:age`, AGE_LABELS.length - 1);
   const max = Math.max(1, ...report.ages.map((a) => a[0]));
   const now = Date.now();
   const files: UsageFile[] = useMemo(() => report.big.filter((f) => ageBucket(f.mtime, now) === bucket), [report.big, bucket]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -31,7 +32,7 @@ export function AgeTab({ report, gone, onGone, onOpenFolder }: { report: Report;
         <span className="font-semibold text-text-primary">{AGE_LABELS[bucket]}</span>
         <span className="text-text-muted">its largest files</span>
       </div>
-      <FileList key={bucket} files={files} gone={gone} onGone={onGone} onOpenFolder={onOpenFolder} empty="No file of 1 MB or more changed then." />
+      <FileList key={bucket} keep={`${report.root}:age`} files={files} gone={gone} onGone={onGone} onOpenFolder={onOpenFolder} empty="No file of 1 MB or more changed then." />
     </div>
   );
 }

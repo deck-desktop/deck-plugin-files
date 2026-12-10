@@ -16,6 +16,8 @@ import { LargestTab } from "./LargestTab";
 import { TypesTab } from "./TypesTab";
 import { AgeTab } from "./AgeTab";
 import { DupesTab } from "./DupesTab";
+import { clearDupes, forgetDupes } from "./dupescan";
+import { useKept } from "../keep";
 
 type TabId = "tree" | "treemap" | "largest" | "types" | "age" | "dupes";
 const TABS: [TabId, string][] = [["tree", "Tree"], ["treemap", "Treemap"], ["largest", "Largest files"], ["types", "Types"], ["age", "Age"], ["dupes", "Duplicates"]];
@@ -26,8 +28,9 @@ export function UsageView({ root, onClose, onOpen, onAnalyze }: {
   root: string; onClose: () => void; onOpen: (path: string) => void; onAnalyze: (path: string) => void;
 }) {
   const s = useScan(root);
-  const [tab, setTab] = useState<TabId>("tree");
-  const [kind, setKind] = useState<string | null>(null);
+  // Which view and kind are kept per folder (keep.ts), as Deck unmounts a tab not in view.
+  const [tab, setTab] = useKept<TabId>(`usage:${root}:tab`, "tree");
+  const [kind, setKind] = useKept<string | null>(`usage:${root}:kind`, null);
   const [gone, setGone] = useState<Set<string>>(new Set());
   const [free, setFree] = useState<number | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuEntry[] } | null>(null);
@@ -44,7 +47,7 @@ export function UsageView({ root, onClose, onOpen, onAnalyze }: {
   }, [root]);
 
   // Gone from the screen at once, and from the report's totals, so no rescan is needed after a delete.
-  const onGone = (paths: string[]) => { setGone((g) => new Set([...g, ...paths])); forgetPaths(root, paths); };
+  const onGone = (paths: string[]) => { setGone((g) => new Set([...g, ...paths])); forgetPaths(root, paths); forgetDupes(root, paths); };
   const trashFolder = (path: string, size: number, file = false) => setConfirm({
     title: `Move ${baseName(path)} to ${bin}?`,
     body: `${sizeLabel(size)}${file ? "" : ", with everything in it"}. It can be restored from ${bin}.`,
@@ -117,7 +120,7 @@ export function UsageView({ root, onClose, onOpen, onAnalyze }: {
               <ShieldCheck size={13} />{elevating ? "Measuring…" : "Measure as administrator"}
             </button>
           )}
-          <button className={btn} onClick={() => { setGone(new Set()); void scan(root); }}><RefreshCw size={13} />Rescan</button>
+          <button className={btn} onClick={() => { setGone(new Set()); clearDupes(root); void scan(root); }}><RefreshCw size={13} />Rescan</button>
           <button className={btn} disabled={!r} onClick={() => void exportCsv()}>Export CSV</button>
         </>}
       </div>

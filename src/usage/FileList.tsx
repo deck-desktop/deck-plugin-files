@@ -5,6 +5,7 @@ import { fsOpen, fsReveal, isWindows } from "../../shim/bridge.js";
 import type { UsageFile } from "../../shim/bridge.js";
 import { ConfirmDialog, ContextMenu, FileIcon, themeById, useEditorSettings, type ConfirmState, type MenuEntry } from "../../shim/ui.js";
 import { sizeLabel, parentOf, baseName } from "../logic";
+import { useKept } from "../keep";
 import { remove } from "../ops";
 import { notice, failure } from "../notice";
 import { agoLabel, kindOf } from "./report";
@@ -30,8 +31,10 @@ function sortFiles(files: UsageFile[], key: SortKey, asc: boolean): UsageFile[] 
 
 const btn ="h-[30px] rounded-lg border border-subtle bg-elev px-3 text-[12.5px] text-text-secondary transition-colors hover:border-strong hover:text-text-primary disabled:opacity-40";
 
-export function FileList({ files, gone, onGone, empty, onOpenFolder }: {
+export function FileList({ files, gone, onGone, empty, onOpenFolder, keep }: {
   files: UsageFile[]; gone: Set<string>; onGone: (paths: string[]) => void; empty: string;
+  /** Names the list, so its sort is kept while the tab is not in view (keep.ts). */
+  keep: string;
   /** Show a folder in Files (the report closes over it). */
   onOpenFolder: (dir: string) => void;
 }) {
@@ -39,7 +42,7 @@ export function FileList({ files, gone, onGone, empty, onOpenFolder }: {
   const [ticked, setTicked] = useState<Set<string>>(new Set());
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
   // Largest first until a heading is clicked; a second click on it turns the order round.
-  const [sort, setSort] = useState<{ key: SortKey; asc: boolean }>({ key: "size", asc: false });
+  const [sort, setSort] = useKept<{ key: SortKey; asc: boolean }>(`usage:sort:${keep}`, { key: "size", asc: false });
   const shown = useMemo(() => sortFiles(files.filter((f) => !gone.has(f.path)), sort.key, sort.asc), [files, gone, sort]);
   // A page of rows at a time: the list can hold thousands, and drawing them all at once made opening
   // the tab heavy. More are added at the foot of the list as it is scrolled there.

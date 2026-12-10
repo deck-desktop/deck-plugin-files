@@ -30,6 +30,7 @@ import { getState, loadState, newTab, update, updateTab, useFilesState, type Tab
 import { DROP, DragBadge, TABS, setDropHost } from "./drag";
 import { opensInFloat } from "./openin";
 import { UsageView } from "./usage/UsageView";
+import { useKept } from "./keep";
 
 /** The edge a side pane is dragged by: a few pixels over the pane's border, lit while pointed at. */
 const splitter = "relative z-10 -mx-[3px] w-[6px] shrink-0 cursor-col-resize transition-colors hover:bg-[var(--accent)]";
@@ -67,15 +68,17 @@ function Explorer({ tab }: { tab: Tab }) {
     () => (groups ? groups.flatMap((g) => g.entries) : sortEntries(listing.entries.filter((e) => s.showHidden || !e.hidden), tab.sort, tab.asc)),
     [groups, listing.entries, s.showHidden, tab.sort, tab.asc]);
 
-  const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [focus, setFocus] = useState<string | null>(null);
+  // The selection and the search are kept per tab and folder (keep.ts): Deck unmounts a tab not in view.
+  const here = `files:${tab.id}\0${cwd}`;
+  const [selected, setSelected] = useKept<Set<string>>(`${here}:sel`, new Set());
+  const [focus, setFocus] = useKept<string | null>(`${here}:focus`, null);
   const anchor = useRef<string | null>(null);
   const typed = useRef({ text: "", at: 0 });
   const [renaming, setRenaming] = useState<string | null>(null);
   const [editingPath, setEditingPath] = useState(false);
-  const [query, setQuery] = useState("");
-  const [searched, setSearched] = useState("");
-  const [searchMode, setSearchMode] = useState<"both" | "names">("both");
+  const [query, setQuery] = useKept(`${here}:query`, "");
+  const [searched, setSearched] = useKept(`${here}:searched`, "");
+  const [searchMode, setSearchMode] = useKept<"both" | "names">(`${here}:mode`, "both");
   // A menu's rows, or a function that builds them: called on every render, so a checkbox row
   // (which leaves the menu open) shows the state it just changed.
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuEntry[] | (() => MenuEntry[]) } | null>(null);
@@ -130,8 +133,9 @@ function Explorer({ tab }: { tab: Tab }) {
     failure(what, String(e).replace(/^Error: /, ""));
   }, []);
 
-  // A selection names paths in this folder; going elsewhere starts empty.
-  useEffect(() => { setSelected(new Set()); setFocus(null); anchor.current = null; setSearched(""); setQuery(""); }, [cwd]);
+  // A selection names paths in this folder; going elsewhere starts empty (not mounting again on the same one).
+  const [seen, setSeen] = useKept(`files:${tab.id}:cwd`, cwd);
+  useEffect(() => { if (seen === cwd) return; setSeen(cwd); setSelected(new Set()); setFocus(null); anchor.current = null; setSearched(""); setQuery(""); }, [cwd]); // eslint-disable-line react-hooks/exhaustive-deps
   const chosen = entries.filter((e) => selected.has(e.path));
 
   // ---- going places ---------------------------------------------------------------------------
@@ -400,7 +404,7 @@ function Explorer({ tab }: { tab: Tab }) {
     onSort: (k: SortKey) => updateTab(tab.id, k === tab.sort ? { asc: !tab.asc } : { sort: k, asc: true }),
     onPick: pick, onOpen: openEntry, onMenu: entryMenu, onRename,
     onMarquee: (paths: Set<string>) => { setSelected(paths); setFocus(null); anchor.current = null; },
-    cwd, onSettle: settle, groups,
+    cwd, keep: tab.id, onSettle: settle, groups,
     dragItems: (e: Entry) => (selected.has(e.path) ? entries.filter((x) => selected.has(x.path)) : [e]),
   };
   const chosenSize = chosen.reduce((n, e) => n + e.size, 0);

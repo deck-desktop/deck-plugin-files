@@ -4,6 +4,7 @@ import { clearListings } from "./folders";
 import { clearThumbs } from "./thumbs";
 import { stopOpenIn } from "./openin";
 import { disposeScans } from "./usage/scan";
+import { disposeDupes } from "./usage/dupescan";
 
 export { settings } from "./openin";
 
@@ -30,10 +31,11 @@ export const keybindings = () => [
   { id: "search", title: "Search this folder", defaultChord: "ctrl+f" },
 ];
 
-/** Before a reload re-imports the plugin: the thumbnails' blob URLs are released and scans stop. */
+/** Before a reload re-imports the plugin: the thumbnails' blob URLs are released and scans (sizes, duplicates) stop. */
 export function dispose() {
   stopOpenIn();
   clearThumbs();
   clearListings();
   disposeScans();
+  disposeDupes();
 }

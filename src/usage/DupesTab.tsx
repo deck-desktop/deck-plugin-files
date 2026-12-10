@@ -1,63 +1,26 @@
 // The Duplicates tab: on request, the report's large files that share a size are compared by content,
 // largest first, a group at a time (Deck's fsHash), so sets appear as they are found and Stop is
-// honoured between groups. Each set keeps its newest copy unticked.
-import { useEffect, useRef, useState } from "react";
-import type { UsageFile } from "../../shim/bridge.js";
-import { fsHash, isWindows } from "../../shim/bridge.js";
+// honoured between groups. Each set keeps its newest copy unticked. The run is dupescan.ts's and goes
+// on while the tab is not in view.
+import { useState } from "react";
+import { isWindows } from "../../shim/bridge.js";
 import { ConfirmDialog, type ConfirmState } from "../../shim/ui.js";
 import { sizeLabel, baseName } from "../logic";
 import { remove } from "../ops";
 import { notice, failure } from "../notice";
 import { agoLabel, type Report } from "./report";
-import { freeable, sameContent, sameSize } from "./dupes";
+import { freeable } from "./dupes";
+import { findDupes, stopDupes, tickDupes, useDupes } from "./dupescan";
 
-/** The bytes read from each end of a file in the first pass, and how many files go to Deck at once. */
-const SAMPLE = 1 << 20, SAMPLE_BATCH = 64;
 const btn = "h-[30px] rounded-lg border border-subtle bg-elev px-3 text-[12.5px] text-text-secondary transition-colors hover:border-strong hover:text-text-primary disabled:opacity-40";
 
 export function DupesTab({ report, gone, onGone, onMenu }: { report: Report; gone: Set<string>; onGone: (p: string[]) => void; onMenu: (path: string, x: number, y: number) => void }) {
-  const [sets, setSets] = useState<UsageFile[][]>([]);
-  const [run, setRun] = useState<{ phase: "ends" | "whole"; done: number; total: number; on: boolean } | null>(null);
-  const [ticked, setTicked] = useState<Set<string>>(new Set());
+  const root = report.root;
+  const run = useDupes(root);
+  const sets = run?.sets ?? [], ticked = run?.ticked ?? new Set<string>();
+  const setTicked = (t: Set<string> | ((t: Set<string>) => Set<string>)) => tickDupes(root, typeof t === "function" ? t : () => t);
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
-  const stop = useRef(false);
-  useEffect(() => () => { stop.current = true; }, []);
-
-  // Two passes. First the start and end of every same-size file (a megabyte each, many files at once),
-  // which rules out nearly all of them without reading them whole; then only the files that still
-  // match are read in full, a set at a time, largest first, so sets appear as they are confirmed.
-  const find = async () => {
-    stop.current = false;
-    setSets([]); setTicked(new Set());
-    const groups = sameSize(report.big.filter((f) => !gone.has(f.path)));
-    const all = groups.flat();
-    const sample = new Map<string, string | null>();
-    setRun({ phase: "ends", done: 0, total: all.length, on: true });
-    for (let i = 0; i < all.length && !stop.current; i += SAMPLE_BATCH) {
-      const batch = all.slice(i, i + SAMPLE_BATCH);
-      try { (await fsHash(batch.map((f) => f.path), SAMPLE)).forEach((h, k) => sample.set(batch[k].path, h)); }
-      catch (e) { console.warn("[files] comparing the ends of files failed", e); }
-      setRun({ phase: "ends", done: Math.min(all.length, i + SAMPLE_BATCH), total: all.length, on: true });
-    }
-    const candidates = groups.flatMap((g) => sameContent(g, g.map((f) => sample.get(f.path) ?? null)));
-    const total = candidates.reduce((n, g) => n + g.length, 0);
-    let done = 0;
-    setRun({ phase: "whole", done, total, on: !stop.current });
-    for (const g of candidates) {
-      if (stop.current) break;
-      try {
-        // A file no longer than both samples together was read whole already.
-        const found = g[0].size <= 2 * SAMPLE ? [g] : sameContent(g, await fsHash(g.map((f) => f.path)));
-        if (found.length) {
-          setSets((s) => [...s, ...found]);
-          setTicked((t) => new Set([...t, ...found.flatMap((set) => set.slice(1).map((f) => f.path))]));
-        }
-      } catch (e) { console.warn("[files] comparing files failed", e); }
-      done += g.length;
-      setRun({ phase: "whole", done, total, on: true });
-    }
-    setRun({ phase: "whole", done, total, on: false });
-  };
+  const find = () => findDupes(root, report.big.filter((f) => !gone.has(f.path)));
 
   const shown = sets.map((s) => s.filter((f) => !gone.has(f.path))).filter((s) => s.length > 1);
   const chosen = shown.flat().filter((f) => ticked.has(f.path));
@@ -89,7 +52,7 @@ export function DupesTab({ report, gone, onGone, onMenu }: { report: Report; gon
           {run?.on ? <>
             <span className="text-text-secondary">{run.phase === "ends" ? "Checking the start and end of" : "Comparing in full"} {run.done.toLocaleString()} of {run.total.toLocaleString()} files</span>
             <span className="h-1.5 w-40 overflow-hidden rounded-full bg-elev"><span className="block h-full" style={{ width: `${(run.done / Math.max(1, run.total)) * 100}%`, background: "var(--accent)" }} /></span>
-            <button className={btn} onClick={() => { stop.current = true; }}>Stop</button>
+            <button className={btn} onClick={() => stopDupes(root)}>Stop</button>
           </> : <button className={btn} onClick={() => void find()}>{run ? "Compare again" : "Find duplicates"}</button>}
         </div>
       </div>

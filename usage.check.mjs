@@ -111,4 +111,30 @@ assert.equal(D.freeable([[f("a", 10), f("b", 10), f("c", 10)], [f("d", 5), f("e"
   assert.equal(R.withoutPath(rep, String.raw`D:\nope.txt`, now), rep, "something it does not know leaves it as it is");
 }
 
+// The duplicate search runs outside React (dupescan.ts): it finds the sets and ticks all but the
+// newest, and a run stopped, then started over, while it waits on Deck writes nothing more.
+{
+  const gates = [];
+  globalThis.window = { __deck: { bridge: { fsHash: (paths) => new Promise((ok) => gates.push(() => ok(paths.map(() => "same")))) } } };
+  const S = await load("./src/usage/dupescan.ts");
+  const files = [{ path: "D:\\a.bin", size: 10, mtime: 1 }, { path: "D:\\b.bin", size: 10, mtime: 2 }];
+  const run = S.findDupes("D:\\", files);
+  gates.shift()();
+  await run;
+  const d = S.dupesOf("D:\\");
+  assert.equal(d.on, false);
+  assert.deepEqual(d.sets.map((s) => s.map((f) => f.path)), [["D:\\b.bin", "D:\\a.bin"]], "one set, the newest first");
+  assert.deepEqual([...d.ticked], ["D:\\a.bin"], "all but the newest ticked");
+  S.forgetDupes("D:\\", ["D:\\a.bin"]);
+  assert.equal(S.dupesOf("D:\\").sets.length, 0, "a set of one copy is no set");
+
+  const old = S.findDupes("D:\\", files);
+  S.stopDupes("D:\\");
+  assert.equal(S.dupesOf("D:\\").on, false, "Stop takes effect at once");
+  await S.findDupes("D:\\", []);
+  gates.shift()();
+  await old;
+  assert.deepEqual(S.dupesOf("D:\\"), { sets: [], ticked: new Set(), phase: "whole", done: 0, total: 0, on: false }, "the stopped run's late answer is dropped");
+}
+
 console.log("usage: all checks passed");

@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { UsageFile, UsageNode } from "../../shim/bridge.js";
 import { baseName, sizeLabel } from "../logic";
+import { useKept } from "../keep";
 import { joinPath, nodeAt, type Report } from "./report";
 import { squarify, type Rect } from "./treemap";
 import { PART_COLORS } from "./Donut";
@@ -84,7 +85,7 @@ function layout(n: UsageNode, path: string, box: Rect, filesIn: FilesIn): Block[
 export function TreemapTab({ report, gone, onMenu, onFileMenu }: {
   report: Report; gone: Set<string>; onMenu: (path: string, x: number, y: number) => void; onFileMenu: (path: string, x: number, y: number) => void;
 }) {
-  const [zoom, setZoom] = useState<string[]>([]);
+  const [zoom, setZoom] = useKept<string[]>(`usage:${report.root}:zoom`, []);
   const [hover, setHover] = useState<Block | null>(null);
   const box = useRef<HTMLDivElement>(null);
   // A small label by the pointer, once it has rested on a block a moment: never in the way while you

@@ -19,7 +19,7 @@ export function LargestTab({ report, gone, onGone, kind, setKind, onOpenFolder }
         {kind && !kinds.includes(kind) && <button className={chip(true)}>.{kind}</button>}
         <span className="ml-auto text-[12px] text-text-muted">The largest {report.big.length.toLocaleString()} files of 1 MB or more</span>
       </div>
-      <FileList files={files} gone={gone} onGone={onGone} onOpenFolder={onOpenFolder} empty="No files of 1 MB or more here." />
+      <FileList keep={`${report.root}:largest`} files={files} gone={gone} onGone={onGone} onOpenFolder={onOpenFolder} empty="No files of 1 MB or more here." />
     </div>
   );
 }

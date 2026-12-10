@@ -9,30 +9,41 @@ import { baseName, nameMatches, parentOf } from "./logic";
 
 const NAMES_MAX = 300;
 const LINES_PER_FILE = 3;
+/** The last searches' answers, by folder, query and mode: a tab shown again (Deck unmounts one not in
+ *  view) shows them rather than searching again. Memory only, the last few. */
+const found = new Map<string, { names: string[]; hits: SearchHit[]; took: number }>();
 
 export function Search({ cwd, query, mode, onMode, onOpenPath, onOpenLine }: {
   cwd: string; query: string; mode: "both" | "names"; onMode: (m: "both" | "names") => void;
   onOpenPath: (path: string) => void; onOpenLine: (path: string, line: number) => void;
 }) {
   const theme = themeById(useEditorSettings().iconTheme);
-  const [names, setNames] = useState<string[] | null>(null);
-  const [hits, setHits] = useState<SearchHit[] | null>(null);
+  const key = `${cwd}\0${query}\0${mode}`;
+  const [names, setNames] = useState<string[] | null>(() => found.get(key)?.names ?? null);
+  const [hits, setHits] = useState<SearchHit[] | null>(() => found.get(key)?.hits ?? null);
   const [error, setError] = useState("");
-  const [took, setTook] = useState(0);
+  const [took, setTook] = useState(() => found.get(key)?.took ?? 0);
   const root = parentOf(cwd) === null;
 
   useEffect(() => {
     if (root || !query.trim()) return;
+    const was = found.get(key);
+    if (was) { setNames(was.names); setHits(was.hits); setTook(was.took); setError(""); return; }
     let live = true;
     const t0 = performance.now();
     setNames(null); setHits(null); setError("");
-    const byName = fsFiles(cwd).then((all: string[]) => { if (live) setNames(all.filter((p) => nameMatches(baseName(p), query)).slice(0, NAMES_MAX)); });
+    const byName = fsFiles(cwd).then((all: string[]) => { const n = all.filter((p) => nameMatches(baseName(p), query)).slice(0, NAMES_MAX); if (live) setNames(n); return n; });
     const inside = mode === "both"
-      ? fsSearch(cwd, query, { caseSensitive: false, isRegex: false, wholeWord: false, includes: "", excludes: "" }).then((h: SearchHit[]) => { if (live) setHits(h); })
-      : Promise.resolve(live && setHits([]));
-    void Promise.all([byName, inside]).then(() => { if (live) setTook(performance.now() - t0); }, (e: unknown) => { if (live) setError(String(e)); });
+      ? fsSearch(cwd, query, { caseSensitive: false, isRegex: false, wholeWord: false, includes: "", excludes: "" }).then((h: SearchHit[]) => { if (live) setHits(h); return h; })
+      : Promise.resolve(live && setHits([])).then(() => [] as SearchHit[]);
+    void Promise.all([byName, inside]).then(([n, h]) => {
+      const t = performance.now() - t0;
+      found.set(key, { names: n, hits: h, took: t });
+      if (found.size > 10) found.delete(found.keys().next().value!);
+      if (live) setTook(t);
+    }, (e: unknown) => { if (live) setError(String(e)); });
     return () => { live = false; };
-  }, [cwd, query, mode, root]);
+  }, [key, root]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const files = new Map<string, SearchHit[]>();
   for (const h of hits ?? []) files.set(h.path, [...(files.get(h.path) ?? []), h]);

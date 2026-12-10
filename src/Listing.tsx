@@ -1,6 +1,6 @@
 // The folder's entries, as a table (Details) or as tiles (Grid). Selection, renaming and the
 // keyboard live in Files.tsx; this draws them and reports what was clicked.
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { FileIcon, themeById, useEditorSettings } from "../shim/ui.js";
 import { convertFileSrc } from "../shim/bridge.js";
@@ -15,6 +15,8 @@ import { getState, update } from "./store";
 export interface ListProps {
   /** The folder shown: dropping files on the listing's empty space moves them here. */
   cwd: string;
+  /** The explorer tab's id: the list's scroll is kept per tab and folder. */
+  keep: string;
   entries: Entry[];
   /** The entries in groups (Sort, Group by), each under a heading; null when not grouped. */
   groups: Group[] | null;
@@ -82,8 +84,21 @@ function useLatest(p: ListProps): Latest {
  * width, so, as in Explorer, a box also starts on a row anywhere but its name: the press selects
  * the row as usual, and dragging on from there turns it into a box.
  */
+/** Where each tab's list was scrolled, by tab and folder (useMarquee). */
+const scrolls = new Map<string, number>();
+
 function useMarquee(p: ListProps, fromRows = false) {
   const ref = useRef<HTMLDivElement>(null);
+  // The scroll is put back when the list is drawn again (Deck unmounts a tab not in view), once the
+  // folder has entries. It is recorded only after that: the element is reused from folder to folder,
+  // and where a shorter folder clamps it is not where the next one was left.
+  const spot = `${p.keep}\0${p.cwd}`, placed = useRef("");
+  useLayoutEffect(() => {
+    if (!ref.current || !p.entries.length || placed.current === spot) return;
+    placed.current = spot;
+    ref.current.scrollTop = scrolls.get(spot) ?? 0;
+  }, [spot, p.entries.length > 0]); // eslint-disable-line react-hooks/exhaustive-deps
+  const onScroll = () => { if (placed.current === spot && ref.current) scrolls.set(spot, ref.current.scrollTop); };
   const [box, setBox] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
   const latest = useRef(p);
   latest.current = p;
@@ -139,7 +154,7 @@ function useMarquee(p: ListProps, fromRows = false) {
     <div aria-hidden className="pointer-events-none absolute z-10 rounded-sm border"
       style={{ left: box.x, top: box.y, width: box.w, height: box.h, borderColor: "var(--accent)", background: "color-mix(in srgb, var(--accent) 14%, transparent)" }} />
   );
-  return { ref, onMouseDown, overlay };
+  return { ref, onMouseDown, onScroll, overlay };
 }
 
 function RenameBox({ e, onRename }: { e: Entry; onRename: (e: Entry, name: string | null) => void }) {
@@ -232,7 +247,7 @@ export function Details(p: ListProps) {
       <div className="grid h-8 shrink-0 items-center border-b border-subtle px-4 text-[11.5px] text-text-muted" style={{ gridTemplateColumns: "var(--file-cols)" }}>
         {head("name", "Name")}{cols.date && head("date", "Date modified")}{cols.type && head("type", "Type")}{cols.size && head("size", "Size", true)}
       </div>
-      <div role="grid" aria-label="Files" ref={marquee.ref} onMouseDown={marquee.onMouseDown} {...{ [DROP]: p.cwd }}
+      <div role="grid" aria-label="Files" ref={marquee.ref} onMouseDown={marquee.onMouseDown} onScroll={marquee.onScroll} {...{ [DROP]: p.cwd }}
         className="scroll-thin relative min-h-0 flex-1 overflow-y-auto px-1.5 py-1"
         onContextMenu={(ev) => { if (ev.target === ev.currentTarget) { ev.preventDefault(); p.onMenu(null, ev); } }}>
         {inGroups(p, (e) => (
@@ -276,7 +291,7 @@ export function Grid(p: ListProps & { size: number }) {
   const latest = useLatest(p);
   const marquee = useMarquee(p);
   return (
-    <div role="grid" aria-label="Files" ref={marquee.ref} onMouseDown={marquee.onMouseDown} {...{ [DROP]: p.cwd }}
+    <div role="grid" aria-label="Files" ref={marquee.ref} onMouseDown={marquee.onMouseDown} onScroll={marquee.onScroll} {...{ [DROP]: p.cwd }}
       className="scroll-thin relative min-h-0 flex-1 overflow-y-auto p-3"
       onContextMenu={(ev) => { if (ev.target === ev.currentTarget) { ev.preventDefault(); p.onMenu(null, ev); } }}>
       <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${TILE[p.size]}px, 1fr))` }}

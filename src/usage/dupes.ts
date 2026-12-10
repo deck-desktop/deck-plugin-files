@@ -1,5 +1,5 @@
 // Duplicate files: only files that share a size can be the same, so those are grouped first, largest
-// first, and only they are hashed. Pure; the hashing itself is DupesTab's (fsHash).
+// first, and only they are hashed. Pure; the hashing itself is dupescan.ts's (fsHash).
 import type { UsageFile } from "../../shim/bridge.js";
 
 /** Files that share a size with another, by size, largest first. */

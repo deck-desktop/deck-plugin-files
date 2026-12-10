@@ -1,11 +1,12 @@
 // The Tree tab: the folders, largest first, each with its share of the folder it is in; beside it the
 // selected folder: its numbers, a ring of what it holds, and what can be done with it.
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { ChevronRight, Files as FilesIcon } from "lucide-react";
 import { FileIcon, themeById, useEditorSettings } from "../../shim/ui.js";
 import type { UsageNode } from "../../shim/bridge.js";
 import { fsReveal } from "../../shim/bridge.js";
 import { sizeLabel } from "../logic";
+import { useKept } from "../keep";
 import { agoLabel, joinPath, restOf, type Report } from "./report";
 import { Donut, PART_COLORS, type Part } from "./Donut";
 
@@ -23,8 +24,8 @@ export function TreeTab({ report, free, gone, onOpen, onTrash, onMenu }: {
   onMenu: (path: string, x: number, y: number) => void;
 }) {
   const root = report.root;
-  const [open, setOpen] = useState<Set<string>>(() => new Set([root]));
-  const [picked, setPicked] = useState(root);
+  const [open, setOpen] = useKept<Set<string>>(`usage:${root}:open`, new Set([root]));
+  const [picked, setPicked] = useKept(`usage:${root}:picked`, root);
   const now = Date.now();
   // The icon theme the file list uses (Settings › Editor), so a folder looks the same in both.
   const theme = themeById(useEditorSettings().iconTheme);
