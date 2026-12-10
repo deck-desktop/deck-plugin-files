@@ -22,7 +22,7 @@ import { nameOf, phoneCrumbs, relist, useListing } from "./folders";
 import { cancelJob, clipboard, create, fromPhone, paste, remove, rename, setClipboard, useClipboard, useJob, type Ask } from "./ops";
 import { Details, Grid } from "./Listing";
 import { Preview } from "./Preview";
-import { Search } from "./Search";
+import { Search, forgetSearch } from "./Search";
 import { Sidebar } from "./Sidebar";
 import { useWidth } from "./useWidth";
 import { BIN, ClashDialog, type Asking } from "./ClashDialog";
@@ -135,7 +135,8 @@ function Explorer({ tab }: { tab: Tab }) {
 
   // A selection names paths in this folder; going elsewhere starts empty (not mounting again on the same one).
   const [seen, setSeen] = useKept(`files:${tab.id}:cwd`, cwd);
-  useEffect(() => { if (seen === cwd) return; setSeen(cwd); setSelected(new Set()); setFocus(null); anchor.current = null; setSearched(""); setQuery(""); }, [cwd]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (seen === cwd) return; forgetSearch(seen); setSeen(cwd); setSelected(new Set()); setFocus(null); anchor.current = null; setSearched(""); setQuery(""); }, [cwd]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!searched) forgetSearch(cwd); }, [searched, cwd]);
   const chosen = entries.filter((e) => selected.has(e.path));
 
   // ---- going places ---------------------------------------------------------------------------

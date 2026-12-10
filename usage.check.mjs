@@ -135,6 +135,14 @@ assert.equal(D.freeable([[f("a", 10), f("b", 10), f("c", 10)], [f("d", 5), f("e"
   gates.shift()();
   await old;
   assert.deepEqual(S.dupesOf("D:\\"), { sets: [], ticked: new Set(), phase: "whole", done: 0, total: 0, on: false }, "the stopped run's late answer is dropped");
+
+  // A folder binned while a run goes on keeps its files out of the sets found after.
+  S.clearDupes("D:\\");
+  const later = S.findDupes("D:\\", [{ path: "D:\\x\\a.bin", size: 10, mtime: 1 }, ...files]);
+  S.forgetDupes("D:\\", ["D:\\x"]);
+  gates.shift()();
+  await later;
+  assert.deepEqual(S.dupesOf("D:\\").sets.map((s) => s.map((f) => f.path)), [["D:\\b.bin", "D:\\a.bin"]]);
 }
 
 console.log("usage: all checks passed");

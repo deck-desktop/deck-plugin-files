@@ -84,7 +84,7 @@ function useLatest(p: ListProps): Latest {
  * width, so, as in Explorer, a box also starts on a row anywhere but its name: the press selects
  * the row as usual, and dragging on from there turns it into a box.
  */
-/** Where each tab's list was scrolled, by tab and folder (useMarquee). */
+/** Where each tab's list was scrolled, by tab, folder and view (useMarquee). */
 const scrolls = new Map<string, number>();
 
 function useMarquee(p: ListProps, fromRows = false) {
@@ -92,7 +92,7 @@ function useMarquee(p: ListProps, fromRows = false) {
   // The scroll is put back when the list is drawn again (Deck unmounts a tab not in view), once the
   // folder has entries. It is recorded only after that: the element is reused from folder to folder,
   // and where a shorter folder clamps it is not where the next one was left.
-  const spot = `${p.keep}\0${p.cwd}`, placed = useRef("");
+  const spot = `${p.keep}\0${p.cwd}\0${fromRows}`, placed = useRef("");
   useLayoutEffect(() => {
     if (!ref.current || !p.entries.length || placed.current === spot) return;
     placed.current = spot;

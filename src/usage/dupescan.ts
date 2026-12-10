@@ -27,6 +27,11 @@ export interface Dupes {
 const runs = new Map<string, Dupes>();
 /** Each folder's current run: a run that is no longer the one here (stopped, started again) writes nothing more. */
 const owners = new Map<string, object>();
+/** What was moved to the bin from the report while a run went on (files or folders), kept out of its sets. */
+const binned = new Map<string, string[]>();
+const isBinned = (root: string, p: string) => (binned.get(root) ?? []).some((b) => p === b || p.startsWith(b + "\\") || p.startsWith(b + "/"));
+/** Sets without what was binned, and a set of one copy is no set. */
+const unbinned = (root: string, sets: UsageFile[][]) => sets.map((s) => s.filter((f) => !isBinned(root, f.path))).filter((s) => s.length > 1);
 const subs = new Set<() => void>();
 let version = 0;
 const set = (root: string, patch: Partial<Dupes>) => {
@@ -61,8 +66,9 @@ export async function findDupes(root: string, files: UsageFile[]) {
   for (const g of candidates) {
     try {
       // A file no longer than both samples together was read whole already.
-      const found = g[0].size <= 2 * SAMPLE ? [g] : sameContent(g, await fsHash(g.map((f) => f.path)));
+      const hashed = g[0].size <= 2 * SAMPLE ? [g] : sameContent(g, await fsHash(g.map((f) => f.path)));
       if (!live()) return;
+      const found = unbinned(root, hashed);
       if (found.length) {
         const r = runs.get(root)!;
         set(root, { sets: [...r.sets, ...found], ticked: new Set([...r.ticked, ...found.flatMap((s) => s.slice(1).map((f) => f.path))]) });
@@ -78,15 +84,14 @@ export async function findDupes(root: string, files: UsageFile[]) {
 /** Stop now; the sets found so far stay. */
 export function stopDupes(root: string) { owners.delete(root); set(root, { on: false }); }
 export const tickDupes = (root: string, f: (t: Set<string>) => Set<string>) => { const r = runs.get(root); if (r) set(root, { ticked: f(r.ticked) }); };
-/** Copies moved to the bin leave their sets (and a set of one is no set). */
+/** Files or folders moved to the bin leave the sets, including any found later by a run going on now. */
 export function forgetDupes(root: string, paths: string[]) {
+  binned.set(root, [...(binned.get(root) ?? []), ...paths]);
   const r = runs.get(root);
-  if (!r) return;
-  const gone = new Set(paths);
-  set(root, { sets: r.sets.map((s) => s.filter((f) => !gone.has(f.path))).filter((s) => s.length > 1), ticked: new Set([...r.ticked].filter((p) => !gone.has(p))) });
+  if (r) set(root, { sets: unbinned(root, r.sets), ticked: new Set([...r.ticked].filter((p) => !isBinned(root, p))) });
 }
 /** A rescan replaces the report the sets were found in: the run stops and its sets go. */
-export function clearDupes(root: string) { owners.delete(root); if (runs.delete(root)) { version++; subs.forEach((f) => f()); } }
+export function clearDupes(root: string) { owners.delete(root); binned.delete(root); if (runs.delete(root)) { version++; subs.forEach((f) => f()); } }
 
 export const dupesOf = (root: string) => runs.get(root) ?? null;
 /** The duplicate search of `root`, kept current. */

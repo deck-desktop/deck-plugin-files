@@ -9,9 +9,12 @@ import { baseName, nameMatches, parentOf } from "./logic";
 
 const NAMES_MAX = 300;
 const LINES_PER_FILE = 3;
-/** The last searches' answers, by folder, query and mode: a tab shown again (Deck unmounts one not in
- *  view) shows them rather than searching again. Memory only, the last few. */
-const found = new Map<string, { names: string[]; hits: SearchHit[]; took: number }>();
+/** The search on screen in each folder and its answers: a tab shown again (Deck unmounts one not in
+ *  view) shows them rather than searching again. Another query or mode replaces it, and Files forgets
+ *  it when the search is closed or the folder left, so those search afresh. Memory only. */
+const found = new Map<string, { key: string; names: string[]; hits: SearchHit[]; took: number }>();
+export const forgetSearch = (cwd: string) => { found.delete(cwd); };
+const kept = (cwd: string, key: string) => { const f = found.get(cwd); return f?.key === key ? f : undefined; };
 
 export function Search({ cwd, query, mode, onMode, onOpenPath, onOpenLine }: {
   cwd: string; query: string; mode: "both" | "names"; onMode: (m: "both" | "names") => void;
@@ -19,15 +22,15 @@ export function Search({ cwd, query, mode, onMode, onOpenPath, onOpenLine }: {
 }) {
   const theme = themeById(useEditorSettings().iconTheme);
   const key = `${cwd}\0${query}\0${mode}`;
-  const [names, setNames] = useState<string[] | null>(() => found.get(key)?.names ?? null);
-  const [hits, setHits] = useState<SearchHit[] | null>(() => found.get(key)?.hits ?? null);
+  const [names, setNames] = useState<string[] | null>(() => kept(cwd, key)?.names ?? null);
+  const [hits, setHits] = useState<SearchHit[] | null>(() => kept(cwd, key)?.hits ?? null);
   const [error, setError] = useState("");
-  const [took, setTook] = useState(() => found.get(key)?.took ?? 0);
+  const [took, setTook] = useState(() => kept(cwd, key)?.took ?? 0);
   const root = parentOf(cwd) === null;
 
   useEffect(() => {
     if (root || !query.trim()) return;
-    const was = found.get(key);
+    const was = kept(cwd, key);
     if (was) { setNames(was.names); setHits(was.hits); setTook(was.took); setError(""); return; }
     let live = true;
     const t0 = performance.now();
@@ -38,8 +41,7 @@ export function Search({ cwd, query, mode, onMode, onOpenPath, onOpenLine }: {
       : Promise.resolve(live && setHits([])).then(() => [] as SearchHit[]);
     void Promise.all([byName, inside]).then(([n, h]) => {
       const t = performance.now() - t0;
-      found.set(key, { names: n, hits: h, took: t });
-      if (found.size > 10) found.delete(found.keys().next().value!);
+      if (live) found.set(cwd, { key, names: n, hits: h, took: t });
       if (live) setTook(t);
     }, (e: unknown) => { if (live) setError(String(e)); });
     return () => { live = false; };
