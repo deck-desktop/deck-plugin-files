@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.0 (2026-12-12)
+
+- A Files tab shown again is as it was left: its folder, selection, scroll and search.
+- A search closed or left is searched afresh, and files moved to the bin stay out of later duplicate sets.
+- A server path with a port counts as remote.
+- Squarer corners on its menus, dialogs and cards, matching Deck 1.24.0.
+
 ## 0.7.0 (2026-11-26)
 
 - **Analyze sizes**: a disk-usage report for a folder or a drive. A treemap shows where the space
