@@ -19,7 +19,7 @@ export function ClashDialog({ a, onDone }: { a: Asking; onDone: (ans: { choice: 
   const pick = (choice: Choice) => onDone({ choice, forRest });
   return (
     <div className="fixed inset-0 z-[300] flex items-center justify-center bg-black/50" onKeyDown={(e) => { if (e.key === "Escape") pick("skip"); }}>
-      <div role="dialog" aria-label="A file with this name is already here" className="flex w-[460px] flex-col gap-4 rounded-2xl border border-subtle bg-card p-5 shadow-2xl">
+      <div role="dialog" aria-label="A file with this name is already here" className="flex w-[460px] flex-col gap-4 rounded-[8px] border border-subtle bg-card p-5 shadow-2xl">
         <div className="flex flex-col gap-1">
           <span className="text-[15px] font-semibold text-text-primary">{a.clash.name} is already there</span>
           <span className="text-[12.5px] text-text-secondary">
