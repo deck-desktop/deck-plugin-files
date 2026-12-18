@@ -39,3 +39,6 @@ export function dispose() {
   disposeScans();
   disposeDupes();
 }
+
+// Its tab on Deck's phone app: the PC's folders to browse and its files, drawn for a phone (mobile/Mobile.tsx).
+export { Mobile } from "./mobile/Mobile";
